@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSON Test - Market Indicators</title>
+    <style>
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 2rem;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #60a5fa;
+        }
+        .section {
+            background: rgba(30, 41, 59, 0.5);
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+        }
+        .success {
+            color: #10b981;
+            font-weight: bold;
+        }
+        .error {
+            color: #ef4444;
+            font-weight: bold;
+        }
+        .info {
+            color: #60a5fa;
+        }
+        pre {
+            background: #1e293b;
+            padding: 1rem;
+            border-radius: 4px;
+            overflow-x: auto;
+            font-size: 0.875rem;
+        }
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 1rem;
+            margin: 0.5rem 0.5rem 0.5rem 0;
+        }
+        button:hover {
+            background: #2563eb;
+        }
+        .warning {
+            background: rgba(251, 191, 36, 0.1);
+            border: 1px solid #fbbf24;
+            padding: 1rem;
+            border-radius: 6px;
+            color: #fbbf24;
+            margin: 1rem 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 Market Indicators JSON Test</h1>
+    
+    <div class="section">
+        <h2>Test Information</h2>
+        <p><strong>Current URL:</strong> <span id="currentUrl" class="info"></span></p>
+        <p><strong>Protocol:</strong> <span id="protocol" class="info"></span></p>
+        <p id="protocolWarning" class="warning" style="display: none;">
+            ⚠️ You're using file:// protocol. This may prevent loading JSON files due to browser CORS policy.
+            <br><br>
+            <strong>Solution:</strong> Start a local server and use http://localhost:8000/
+        </p>
+    </div>
+
+    <div class="section">
+        <h2>Actions</h2>
+        <button onclick="testJsonLoad()">🔍 Test JSON Load</button>
+        <button onclick="showInstructions()">📖 Show Instructions</button>
+        <button onclick="location.reload()">🔄 Reload Page</button>
+    </div>
+
+    <div class="section">
+        <h2>Test Results</h2>
+        <div id="results">
+            <p class="info">Click "Test JSON Load" to check if market_indicators.json is accessible</p>
+        </div>
+    </div>
+
+    <div class="section" id="dataPreview" style="display: none;">
+        <h2>Data Preview</h2>
+        <pre id="jsonPreview"></pre>
+    </div>
+
+    <div class="section" id="instructionsSection" style="display: none;">
+        <h2>📖 Setup Instructions</h2>
+        <ol style="line-height: 2;">
+            <li>Make sure <code>market_indicators.json</code> exists in the same folder as this file</li>
+            <li>If not, run: <code>python fetch_indicators.py</code></li>
+            <li>Start a local web server: <code>python -m http.server 8000</code></li>
+            <li>Open: <code>http://localhost:8000/test_json_load.html</code></li>
+            <li>Click "Test JSON Load" - you should see ✅ Success</li>
+            <li>If successful, open: <code>http://localhost:8000/dashboard.html</code></li>
+        </ol>
+    </div>
+
+    <script>
+        // Display current URL info
+        document.getElementById('currentUrl').textContent = window.location.href;
+        document.getElementById('protocol').textContent = window.location.protocol;
+        
+        // Show warning if using file:// protocol
+        if (window.location.protocol === 'file:') {
+            document.getElementById('protocolWarning').style.display = 'block';
+        }
+
+        async function testJsonLoad() {
+            const resultsDiv = document.getElementById('results');
+            const previewDiv = document.getElementById('dataPreview');
+            const jsonPreview = document.getElementById('jsonPreview');
+            
+            resultsDiv.innerHTML = '<p class="info">⏳ Testing JSON load...</p>';
+            previewDiv.style.display = 'none';
+            
+            const paths = [
+                'market_indicators.json',
+                './market_indicators.json',
+                '../market_indicators.json',
+                '/market_indicators.json'
+            ];
+            
+            let results = '<h3>Test Results:</h3>';
+            let successData = null;
+            
+            for (const path of paths) {
+                try {
+                    console.log(`Testing path: ${path}`);
+                    const response = await fetch(path);
+                    
+                    results += `<p><strong>Path:</strong> ${path}</p>`;
+                    results += `<p><strong>Status:</strong> ${response.status} ${response.statusText}</p>`;
+                    
+                    if (response.ok) {
+                        const text = await response.text();
+                        results += `<p><strong>Response length:</strong> ${text.length} characters</p>`;
+                        
+                        try {
+                            const data = JSON.parse(text);
+                            results += `<p class="success">✅ Successfully loaded and parsed JSON!</p>`;
+                            results += `<p><strong>Structure check:</strong></p>`;
+                            results += `<ul>`;
+                            results += `<li>Has 'indicators': ${!!data.indicators ? '✅' : '❌'}</li>`;
+                            results += `<li>Has 'correction_probability': ${!!data.correction_probability ? '✅' : '❌'}</li>`;
+                            results += `<li>Has 'timestamp': ${!!data.timestamp ? '✅' : '❌'}</li>`;
+                            results += `<li>Has 'status': ${!!data.status ? '✅' : '❌'}</li>`;
+                            results += `</ul>`;
+                            
+                            if (!successData) {
+                                successData = data;
+                            }
+                            
+                            results += '<p class="success"><strong>🎉 THIS PATH WORKS!</strong></p>';
+                            results += `<p>You can now open dashboard.html and it should load real data.</p>`;
+                            break;
+                            
+                        } catch (parseError) {
+                            results += `<p class="error">❌ Failed to parse JSON: ${parseError.message}</p>`;
+                            results += `<p>First 200 characters of response:</p>`;
+                            results += `<pre>${text.substring(0, 200)}</pre>`;
+                        }
+                    } else {
+                        results += `<p class="error">❌ Failed to load (status ${response.status})</p>`;
+                    }
+                    
+                    results += '<hr style="border-color: #334155; margin: 1rem 0;">';
+                    
+                } catch (error) {
+                    results += `<p><strong>Path:</strong> ${path}</p>`;
+                    results += `<p class="error">❌ Error: ${error.message}</p>`;
+                    results += '<hr style="border-color: #334155; margin: 1rem 0;">';
+                }
+            }
+            
+            if (!successData) {
+                results += '<div class="warning">';
+                results += '<h3>⚠️ No working path found</h3>';
+                results += '<p><strong>Possible causes:</strong></p>';
+                results += '<ul>';
+                results += '<li>market_indicators.json does not exist in this folder</li>';
+                results += '<li>You are using file:// protocol (browser CORS restriction)</li>';
+                results += '<li>The file has incorrect permissions</li>';
+                results += '</ul>';
+                results += '<p><strong>Solutions:</strong></p>';
+                results += '<ol>';
+                results += '<li>Run: <code>python fetch_indicators.py</code> to create the JSON file</li>';
+                results += '<li>Start local server: <code>python -m http.server 8000</code></li>';
+                results += '<li>Open: <code>http://localhost:8000/test_json_load.html</code></li>';
+                results += '</ol>';
+                results += '</div>';
+            } else {
+                // Show data preview
+                previewDiv.style.display = 'block';
+                jsonPreview.textContent = JSON.stringify(successData, null, 2);
+            }
+            
+            resultsDiv.innerHTML = results;
+        }
+
+        function showInstructions() {
+            const section = document.getElementById('instructionsSection');
+            section.style.display = section.style.display === 'none' ? 'block' : 'none';
+        }
+
+        // Auto-run test on page load
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                testJsonLoad();
+            }, 500);
+        });
+    </script>
+</body>
+</html>

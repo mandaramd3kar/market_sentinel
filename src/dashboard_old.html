@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<!-- Market Indicators Dashboard - Version 1.1 - Updated for underscore notation -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Market Correction Indicators Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'IBM Plex Mono', 'Courier New', monospace;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(to right, #60a5fa, #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .last-update {
+            font-size: 0.875rem;
+            color: #94a3b8;
+        }
+
+        .probability-banner {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            backdrop-filter: blur(10px);
+        }
+
+        .probability-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .risk-status {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .risk-icon {
+            width: 2rem;
+            height: 2rem;
+        }
+
+        .risk-label {
+            font-size: 0.875rem;
+            color: #94a3b8;
+            margin-bottom: 0.25rem;
+        }
+
+        .risk-text {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+
+        .probability-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2rem;
+        }
+
+        .probability-item {
+            text-align: center;
+        }
+
+        .probability-value {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .probability-period {
+            font-size: 0.75rem;
+            color: #64748b;
+        }
+
+        .indicators-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .indicator-card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.5rem;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .indicator-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        }
+
+        .indicator-subtitle {
+            font-size: 0.875rem;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+        }
+
+        .indicator-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        .indicator-description {
+            font-size: 0.875rem;
+            color: #94a3b8;
+            margin-bottom: 1rem;
+        }
+
+        .trend-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.75rem;
+            padding-top: 1rem;
+            border-top: 1px solid #334155;
+        }
+
+        .trend-item {
+            text-align: center;
+        }
+
+        .trend-label {
+            font-size: 0.75rem;
+            color: #64748b;
+            margin-bottom: 0.25rem;
+        }
+
+        .trend-value {
+            font-size: 0.875rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+        }
+
+        .chart-section {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 2rem;
+            backdrop-filter: blur(10px);
+            margin-bottom: 2rem;
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .chart-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .chart-controls {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .chart-btn {
+            padding: 0.5rem 1rem;
+            background: rgba(51, 65, 85, 0.6);
+            border: 1px solid #475569;
+            border-radius: 6px;
+            color: #e2e8f0;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-family: inherit;
+            transition: all 0.2s;
+        }
+
+        .chart-btn:hover {
+            background: rgba(51, 65, 85, 0.9);
+        }
+
+        .chart-btn.active {
+            background: #3b82f6;
+            border-color: #60a5fa;
+        }
+
+        #mainChart {
+            max-height: 500px;
+        }
+
+        .footer {
+            background: rgba(15, 23, 42, 0.4);
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 1.5rem;
+            font-size: 0.875rem;
+            color: #94a3b8;
+            line-height: 1.6;
+        }
+
+        .footer strong {
+            color: #e2e8f0;
+        }
+
+        .footer ul {
+            margin-top: 0.5rem;
+            padding-left: 1.5rem;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 2rem;
+            font-size: 1.25rem;
+            color: #60a5fa;
+        }
+
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.75rem;
+            }
+
+            .probability-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 1rem;
+            }
+
+            .indicators-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>MARKET CORRECTION INDICATORS</h1>
+            <div style="display: flex; align-items: center; gap: 1rem;">
+                <div id="dataSourceIndicator" style="
+                    padding: 0.5rem 1rem;
+                    border-radius: 6px;
+                    font-size: 0.75rem;
+                    font-weight: 600;
+                    text-transform: uppercase;
+                    letter-spacing: 0.05em;
+                "></div>
+                <div class="last-update">Last Updated: <span id="lastUpdate">Loading...</span></div>
+            </div>
+        </div>
+
+        <div class="probability-banner" id="probabilityBanner">
+            <div class="loading">Loading market data...</div>
+        </div>
+
+        <div class="indicators-grid" id="indicatorsGrid">
+            <div class="loading">Loading indicators...</div>
+        </div>
+
+        <div class="chart-section">
+            <div class="chart-header">
+                <h2 class="chart-title">Historical Trends (4 Years)</h2>
+                <div class="chart-controls">
+                    <button class="chart-btn active" onclick="changeMetric('all')">All Metrics</button>
+                    <button class="chart-btn" onclick="changeMetric('nfci')">NFCI</button>
+                    <button class="chart-btn" onclick="changeMetric('yield_curve')">Yield Curve</button>
+                    <button class="chart-btn" onclick="changeMetric('credit_spread')">Credit Spread</button>
+                    <button class="chart-btn" onclick="changeMetric('vix')">VIX</button>
+                </div>
+            </div>
+            <canvas id="mainChart"></canvas>
+        </div>
+
+        <div class="footer">
+            <strong>Data Sources & Methodology:</strong>
+            <ul>
+                <li><strong>NFCI:</strong> Federal Reserve Bank of Chicago (weekly updates)</li>
+                <li><strong>Yield Curve:</strong> U.S. Treasury (daily updates, 10Y-2Y spread)</li>
+                <li><strong>Credit Spread:</strong> Federal Reserve Economic Data (daily updates, BAA-AAA)</li>
+                <li><strong>VIX:</strong> CBOE Volatility Index (real-time during market hours)</li>
+            </ul>
+            <p style="margin-top: 1rem;">
+                <strong>Note:</strong> This dashboard uses historical patterns and current indicator values to estimate correction probability. 
+                Past performance does not guarantee future results. Always consult with financial professionals before making investment decisions.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        let dashboardData = null;
+        let currentChart = null;
+        let currentMetric = 'all';
+
+        // Generate sample data for demo
+        function generateSampleData() {
+            const data = {
+                indicators: {
+                    nfci: generateIndicator('NFCI', -0.15, generateNFCIData()),
+                    yield_curve: generateIndicator('Yield Curve', 0.35, generateYieldCurveData(), false),
+                    credit_spread: generateIndicator('Credit Spread', 1.45, generateCreditSpreadData()),
+                    vix: generateIndicator('VIX', 18.5, generateVIXData())
+                },
+                correction_probability: {
+                    '3m': 28,
+                    '6m': 35,
+                    '9m': 40,
+                    '12m': 45
+                },
+                timestamp: new Date().toISOString()
+            };
+
+            // Calculate risk status
+            const avgProb = (data.correction_probability['3m'] + data.correction_probability['6m'] + 
+                           data.correction_probability['9m'] + data.correction_probability['12m']) / 4;
+            
+            if (avgProb < 30) {
+                data.status = { level: 'low', text: 'Low Risk', color: '#10b981' };
+            } else if (avgProb < 55) {
+                data.status = { level: 'moderate', text: 'Moderate Risk', color: '#f59e0b' };
+            } else {
+                data.status = { level: 'high', text: 'High Risk', color: '#ef4444' };
+            }
+
+            return data;
+        }
+
+        function generateIndicator(name, current, data, inverted = null) {
+            const trend = calculateTrends(data);
+            const indicator = {
+                name: name,
+                current: current,
+                data: data,
+                trend: trend
+            };
+            if (inverted !== null) {
+                indicator.inverted = inverted;
+            }
+            return indicator;
+        }
+
+        function generateNFCIData() {
+            const data = [];
+            const startDate = new Date();
+            startDate.setFullYear(startDate.getFullYear() - 4);
+            
+            // Daily data for 4 years (1460 days)
+            for (let i = 0; i < 1460; i++) {
+                const date = new Date(startDate);
+                date.setDate(date.getDate() + i);
+                const value = -0.3 + Math.sin(i / 60) * 0.4 + (Math.random() - 0.5) * 0.05 + (i > 1370 ? 0.2 : 0);
+                data.push({ date: date.toISOString().split('T')[0], value: parseFloat(value.toFixed(3)) });
+            }
+            return data;
+        }
+
+        function generateYieldCurveData() {
+            const data = [];
+            const startDate = new Date();
+            startDate.setFullYear(startDate.getFullYear() - 4);
+            
+            for (let i = 0; i < 1460; i++) {
+                const date = new Date(startDate);
+                date.setDate(date.getDate() + i);
+                const value = 0.5 - (i / 300) + (Math.random() - 0.5) * 0.1;
+                data.push({ date: date.toISOString().split('T')[0], value: parseFloat(value.toFixed(3)) });
+            }
+            return data;
+        }
+
+        function generateCreditSpreadData() {
+            const data = [];
+            const startDate = new Date();
+            startDate.setFullYear(startDate.getFullYear() - 4);
+            
+            for (let i = 0; i < 1460; i++) {
+                const date = new Date(startDate);
+                date.setDate(date.getDate() + i);
+                const value = 3.2 + Math.sin(i / 120) * 1.0 + (Math.random() - 0.5) * 0.2;
+                data.push({ date: date.toISOString().split('T')[0], value: parseFloat(value.toFixed(3)) });
+            }
+            return data;
+        }
+
+        function generateVIXData() {
+            const data = [];
+            const startDate = new Date();
+            startDate.setFullYear(startDate.getFullYear() - 4);
+            
+            // Initialize base volatility
+            const baseVix = [];
+            for (let i = 0; i < 1460; i++) {
+                baseVix[i] = 15 + Math.sin(i / 180) * 3 + (Math.random() - 0.5) * 1.2;
+            }
+            
+            // Add 8 major volatility spike events
+            const numSpikes = 8;
+            const spikeLocations = [];
+            
+            // Generate random spike locations
+            for (let s = 0; s < numSpikes; s++) {
+                spikeLocations.push(Math.floor(Math.random() * (1460 - 60)));
+            }
+            
+            // Apply each spike
+            spikeLocations.forEach(spikeStart => {
+                const spikeHeight = 20 + Math.random() * 30;  // Peak VIX 35-65
+                const spikeDuration = 10 + Math.floor(Math.random() * 20);  // 10-30 days
+                
+                for (let i = 0; i < spikeDuration; i++) {
+                    if (spikeStart + i < 1460) {
+                        if (i < 3) {
+                            // Rapid rise in first 3 days
+                            baseVix[spikeStart + i] += spikeHeight * (i / 3);
+                        } else {
+                            // Exponential decay
+                            const decayFactor = Math.exp(-(i - 3) / 8);
+                            baseVix[spikeStart + i] += spikeHeight * decayFactor;
+                        }
+                    }
+                }
+            });
+            
+            // Convert to data array with dates
+            for (let i = 0; i < 1460; i++) {
+                const date = new Date(startDate);
+                date.setDate(date.getDate() + i);
+                
+                const value = Math.max(9, baseVix[i]);  // VIX floor at 9
+                data.push({ date: date.toISOString().split('T')[0], value: parseFloat(value.toFixed(2)) });
+            }
+            
+            return data;
+        }
+
+        function calculateTrends(data) {
+            const trends = {};
+            const current = data[data.length - 1].value;
+            const periods = { '3m': 13, '6m': 26, '12m': 52 };
+            
+            for (const [period, weeks] of Object.entries(periods)) {
+                if (data.length > weeks) {
+                    const past = data[data.length - 1 - weeks].value;
+                    const change = current - past;
+                    const percentChange = (change / Math.abs(past)) * 100;
+                    trends[period] = {
+                        change: parseFloat(change.toFixed(3)),
+                        percentChange: parseFloat(percentChange.toFixed(2)),
+                        direction: change > 0 ? 'up' : change < 0 ? 'down' : 'flat'
+                    };
+                }
+            }
+            return trends;
+        }
+
+        function renderDashboard(data) {
+            dashboardData = data;
+            
+            // Update timestamp
+            document.getElementById('lastUpdate').textContent = new Date(data.timestamp).toLocaleString();
+            
+            // Render probability banner
+            renderProbabilityBanner(data);
+            
+            // Render indicator cards
+            renderIndicatorCards(data);
+            
+            // Render chart
+            renderChart(data);
+        }
+
+        function renderProbabilityBanner(data) {
+            const status = data.status;
+            const probs = data.correction_probability;
+            
+            console.log('📊 Rendering Probability Banner');
+            console.log('   Status:', status);
+            console.log('   Probabilities object:', probs);
+            console.log('   Probabilities keys:', Object.keys(probs));
+            console.log('   Probabilities values:', Object.values(probs));
+            console.log('   3m value:', probs['3m'], 'type:', typeof probs['3m']);
+            console.log('   6m value:', probs['6m'], 'type:', typeof probs['6m']);
+            console.log('   9m value:', probs['9m'], 'type:', typeof probs['9m']);
+            console.log('   12m value:', probs['12m'], 'type:', typeof probs['12m']);
+            
+            // Safe getter for probability values
+            const getProb = (key) => {
+                const val = probs[key];
+                if (val === undefined || val === null) {
+                    console.warn(`Probability ${key} is ${val}, defaulting to 0`);
+                    return 0;
+                }
+                return val;
+            };
+            
+            const prob3m = getProb('3m');
+            const prob6m = getProb('6m');
+            const prob9m = getProb('9m');
+            const prob12m = getProb('12m');
+            
+            const html = `
+                <div class="probability-header">
+                    <div class="risk-status">
+                        <svg class="risk-icon" style="color: ${status.color}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
+                                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        <div>
+                            <div class="risk-label">CORRECTION RISK ASSESSMENT</div>
+                            <div class="risk-text" style="color: ${status.color}">${status.text}</div>
+                        </div>
+                    </div>
+                    <div class="probability-grid">
+                        <div class="probability-item">
+                            <div class="probability-value" style="color: ${prob3m > 55 ? '#ef4444' : prob3m > 30 ? '#f59e0b' : '#10b981'}">
+                                ${prob3m}%
+                            </div>
+                            <div class="probability-period">3 Months</div>
+                        </div>
+                        <div class="probability-item">
+                            <div class="probability-value" style="color: ${prob6m > 55 ? '#ef4444' : prob6m > 30 ? '#f59e0b' : '#10b981'}">
+                                ${prob6m}%
+                            </div>
+                            <div class="probability-period">6 Months</div>
+                        </div>
+                        <div class="probability-item">
+                            <div class="probability-value" style="color: ${prob9m > 55 ? '#ef4444' : prob9m > 30 ? '#f59e0b' : '#10b981'}">
+                                ${prob9m}%
+                            </div>
+                            <div class="probability-period">9 Months</div>
+                        </div>
+                        <div class="probability-item">
+                            <div class="probability-value" style="color: ${prob12m > 55 ? '#ef4444' : prob12m > 30 ? '#f59e0b' : '#10b981'}">
+                                ${prob12m}%
+                            </div>
+                            <div class="probability-period">12 Months</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('probabilityBanner').innerHTML = html;
+        }
+
+        function renderIndicatorCards(data) {
+            const indicators = [
+                { key: 'nfci', title: 'NFCI', subtitle: 'National Financial Conditions Index', unit: '', 
+                  description: 'Positive values indicate tight financial conditions' },
+                { key: 'yield_curve', title: 'Yield Curve', subtitle: '10Y - 2Y Treasury Spread', unit: '%',
+                  description: data.indicators.yield_curve.inverted ? '⚠️ INVERTED' : 'Normal' },
+                { key: 'credit_spread', title: 'Credit Spread', subtitle: 'BAA - AAA Corporate Bonds', unit: '%',
+                  description: 'Wider spreads indicate credit stress' },
+                { key: 'vix', title: 'VIX', subtitle: 'Volatility Index', unit: '',
+                  description: 'Fear gauge of the market' }
+            ];
+            
+            const html = indicators.map(ind => {
+                const indicator = data.indicators[ind.key];
+                const color = getIndicatorColor(ind.key, indicator);
+                
+                return `
+                    <div class="indicator-card">
+                        <div class="indicator-subtitle">${ind.subtitle}</div>
+                        <div class="indicator-value" style="color: ${color}">
+                            ${indicator.current.toFixed(2)}${ind.unit}
+                        </div>
+                        <div class="indicator-description">${ind.description}</div>
+                        <div class="trend-grid">
+                            ${Object.entries(indicator.trend).slice(0, 3).map(([period, trend]) => `
+                                <div class="trend-item">
+                                    <div class="trend-label">${period.toUpperCase()}</div>
+                                    <div class="trend-value" style="color: ${trend.direction === 'up' ? '#ef4444' : trend.direction === 'down' ? '#10b981' : '#64748b'}">
+                                        ${trend.direction === 'up' ? '↑' : trend.direction === 'down' ? '↓' : '−'}
+                                        ${trend.percentChange}%
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            document.getElementById('indicatorsGrid').innerHTML = html;
+        }
+
+        function getIndicatorColor(key, indicator) {
+            if (key === 'yield_curve') {
+                return indicator.inverted ? '#ef4444' : '#10b981';
+            }
+            if (key === 'nfci') {
+                return indicator.current > 0.5 ? '#ef4444' : indicator.current > 0 ? '#f59e0b' : '#10b981';
+            }
+            if (key === 'credit_spread') {
+                return indicator.current > 2.0 ? '#ef4444' : indicator.current > 1.5 ? '#f59e0b' : '#10b981';
+            }
+            if (key === 'vix') {
+                return indicator.current > 30 ? '#ef4444' : indicator.current > 20 ? '#f59e0b' : '#10b981';
+            }
+            return '#10b981';
+        }
+
+        function renderChart(data) {
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            
+            if (currentChart) {
+                currentChart.destroy();
+            }
+            
+            const chartData = prepareChartData(data, currentMetric);
+            
+            currentChart = new Chart(ctx, {
+                type: 'line',
+                data: chartData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: {
+                        duration: 0  // Disable animation for better performance with large datasets
+                    },
+                    elements: {
+                        point: {
+                            radius: 0,  // Hide points for daily data
+                            hitRadius: 5,
+                            hoverRadius: 5
+                        },
+                        line: {
+                            borderWidth: 1.5,
+                            tension: 0  // No smoothing for accurate representation
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            labels: { color: '#e2e8f0' }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            titleColor: '#e2e8f0',
+                            bodyColor: '#e2e8f0',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            mode: 'index',
+                            intersect: false
+                        },
+                        decimation: {
+                            enabled: true,
+                            algorithm: 'lttb',  // Largest Triangle Three Buckets - preserves peaks and valleys
+                            samples: 1000,  // Increased from 500 to preserve spike details
+                            threshold: 1000
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { 
+                                color: '#94a3b8',
+                                maxTicksLimit: 12,  // Limit number of x-axis labels
+                                autoSkip: true,
+                                maxRotation: 45,
+                                minRotation: 45
+                            },
+                            grid: { color: '#334155' }
+                        },
+                        y: {
+                            ticks: { color: '#94a3b8' },
+                            grid: { color: '#334155' }
+                        }
+                    },
+                    interaction: {
+                        mode: 'nearest',
+                        axis: 'x',
+                        intersect: false
+                    }
+                }
+            });
+        }
+
+        function prepareChartData(data, metric) {
+            // For daily data, format labels more efficiently (show only month/year)
+            const formatDate = (dateStr) => {
+                const date = new Date(dateStr);
+                return `${date.getMonth() + 1}/${date.getFullYear()}`;
+            };
+            
+            if (metric === 'all') {
+                // For 'all' view, use all available data points
+                const labels = data.indicators.nfci.data.map(d => d.date);
+                
+                return {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'NFCI (×10)',
+                            data: data.indicators.nfci.data.map((d, idx) => ({
+                                x: d.date,
+                                y: d.value * 10
+                            })),
+                            borderColor: '#60a5fa',
+                            backgroundColor: 'rgba(96, 165, 250, 0.1)',
+                            tension: 0,
+                            fill: false,
+                            pointRadius: 0
+                        },
+                        {
+                            label: 'Yield Curve (×10)',
+                            data: data.indicators.yield_curve.data.map((d, idx) => ({
+                                x: d.date,
+                                y: d.value * 10
+                            })),
+                            borderColor: '#34d399',
+                            backgroundColor: 'rgba(52, 211, 153, 0.1)',
+                            tension: 0,
+                            fill: false,
+                            pointRadius: 0
+                        },
+                        {
+                            label: 'Credit Spread',
+                            data: data.indicators.credit_spread.data.map((d, idx) => ({
+                                x: d.date,
+                                y: d.value
+                            })),
+                            borderColor: '#fbbf24',
+                            backgroundColor: 'rgba(251, 191, 36, 0.1)',
+                            tension: 0,
+                            fill: false,
+                            pointRadius: 0
+                        },
+                        {
+                            label: 'VIX (÷10)',
+                            data: data.indicators.vix.data.map((d, idx) => ({
+                                x: d.date,
+                                y: d.value / 10
+                            })),
+                            borderColor: '#f87171',
+                            backgroundColor: 'rgba(248, 113, 113, 0.1)',
+                            tension: 0,
+                            fill: false,
+                            pointRadius: 0
+                        }
+                    ]
+                };
+            } else {
+                // Handle both underscore and camelCase for backwards compatibility
+                const metricMap = {
+                    nfci: 'nfci',
+                    yieldCurve: 'yield_curve',
+                    yield_curve: 'yield_curve',
+                    creditSpread: 'credit_spread',
+                    credit_spread: 'credit_spread',
+                    vix: 'vix'
+                };
+                const actualKey = metricMap[metric] || metric;
+                const metricData = data.indicators[actualKey];
+                
+                if (!metricData) {
+                    console.error(`Metric '${metric}' not found. Available:`, Object.keys(data.indicators));
+                    return { labels: [], datasets: [] };
+                }
+                
+                const labels = metricData.data.map(d => d.date);
+                
+                return {
+                    labels: labels,
+                    datasets: [{
+                        label: metricData.name,
+                        data: metricData.data.map((d, idx) => ({
+                            x: d.date,
+                            y: d.value
+                        })),
+                        borderColor: '#60a5fa',
+                        backgroundColor: 'rgba(96, 165, 250, 0.1)',
+                        tension: 0,
+                        fill: true,
+                        pointRadius: 0
+                    }]
+                };
+            }
+        }
+
+        function changeMetric(metric) {
+            currentMetric = metric;
+            
+            // Update button states
+            document.querySelectorAll('.chart-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            // Re-render chart
+            renderChart(dashboardData);
+        }
+
+        // Load data from JSON file
+        async function loadData() {
+            const indicator = document.getElementById('dataSourceIndicator');
+            
+            console.log('🔍 Attempting to load market_indicators.json...');
+            console.log('📂 Current page URL:', window.location.href);
+            console.log('📂 Trying to fetch from:', window.location.origin + '/market_indicators.json');
+            
+            try {
+                // Try multiple possible paths
+                const possiblePaths = [
+                    'market_indicators.json',
+                    './market_indicators.json',
+                    '../market_indicators.json'
+                ];
+                
+                let data = null;
+                let successPath = null;
+                
+                for (const path of possiblePaths) {
+                    try {
+                        console.log(`   Trying path: ${path}`);
+                        const response = await fetch(path);
+                        console.log(`   Response status: ${response.status} ${response.statusText}`);
+                        
+                        if (response.ok) {
+                            const text = await response.text();
+                            console.log(`   Response length: ${text.length} characters`);
+                            
+                            // Check if it's actually JSON
+                            if (text.trim().startsWith('{')) {
+                                data = JSON.parse(text);
+                                successPath = path;
+                                console.log(`   ✅ Successfully parsed JSON from ${path}`);
+                                break;
+                            } else {
+                                console.warn(`   ⚠️ Response is not JSON, first 100 chars: ${text.substring(0, 100)}`);
+                            }
+                        }
+                    } catch (pathError) {
+                        console.log(`   ❌ Failed for ${path}:`, pathError.message);
+                    }
+                }
+                
+                if (!data) {
+                    throw new Error('Could not load market_indicators.json from any path');
+                }
+                
+                // Validate data structure
+                if (!data.indicators || !data.correction_probability) {
+                    throw new Error('Invalid data structure in JSON file');
+                }
+                
+                console.log('✅ Data structure validated');
+                console.log('📊 Indicators found:', Object.keys(data.indicators));
+                console.log('📈 Probabilities:', data.correction_probability);
+                
+                renderDashboard(data);
+                
+                // Update indicator to show real data
+                indicator.textContent = '🟢 Real Data';
+                indicator.style.background = 'rgba(16, 185, 129, 0.2)';
+                indicator.style.border = '1px solid #10b981';
+                indicator.style.color = '#10b981';
+                
+                console.log('✅ Successfully loaded and rendered real data from', successPath);
+                showNotification('✅ Real market data loaded successfully!', 'success');
+                
+            } catch (error) {
+                console.error('==========================================');
+                console.error('❌ ERROR LOADING MARKET DATA');
+                console.error('==========================================');
+                console.error('Error type:', error.name);
+                console.error('Error message:', error.message);
+                console.error('Full error:', error);
+                console.error('==========================================');
+                console.error('TROUBLESHOOTING STEPS:');
+                console.error('1. Check that market_indicators.json exists in the same folder as dashboard.html');
+                console.error('2. Make sure you are using http://localhost:8000/ NOT file:///');
+                console.error('3. Run: python fetch_indicators.py');
+                console.error('4. Run: python test_json.py');
+                console.error('5. Start server: python -m http.server 8000');
+                console.error('==========================================');
+                
+                const data = generateSampleData();
+                renderDashboard(data);
+                
+                // Update indicator to show sample data
+                indicator.textContent = '⚠️ Sample Data';
+                indicator.style.background = 'rgba(251, 191, 36, 0.2)';
+                indicator.style.border = '1px solid #fbbf24';
+                indicator.style.color = '#fbbf24';
+                
+                // Show notification to user
+                showNotification('⚠️ Using sample data. Check browser console (F12) for details.', 'warning');
+            }
+        }
+
+        // Show notification banner
+        function showNotification(message, type = 'warning') {
+            const colors = {
+                success: { bg: 'rgba(16, 185, 129, 0.95)', text: '#0f172a' },
+                warning: { bg: 'rgba(251, 191, 36, 0.95)', text: '#0f172a' },
+                error: { bg: 'rgba(239, 68, 68, 0.95)', text: '#ffffff' }
+            };
+            
+            const color = colors[type] || colors.warning;
+            
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: ${color.bg};
+                color: ${color.text};
+                padding: 1rem 1.5rem;
+                border-radius: 8px;
+                font-size: 0.875rem;
+                font-weight: 600;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+                z-index: 1000;
+                max-width: 400px;
+                cursor: pointer;
+            `;
+            notification.textContent = message;
+            notification.onclick = () => notification.remove();
+            document.body.appendChild(notification);
+            
+            // Auto-remove after 8 seconds
+            setTimeout(() => {
+                if (notification.parentElement) {
+                    notification.remove();
+                }
+            }, 8000);
+        }
+
+        // Initialize dashboard
+        window.addEventListener('load', () => {
+            loadData();
+        });
+
+        // Auto-refresh every 5 minutes
+        setInterval(() => {
+            loadData();
+        }, 5 * 60 * 1000);
+    </script>
+</body>
+</html>

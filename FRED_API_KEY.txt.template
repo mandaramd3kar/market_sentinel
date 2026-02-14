@@ -1,0 +1,9 @@
+YOUR_FRED_API_KEY_HERE
+
+Instructions:
+1. Get your free FRED API key at: https://fred.stlouisfed.org/docs/api/api_key.html
+2. Replace the text above with your actual API key
+3. Save this file as FRED_API_KEY.txt in the parent directory
+4. The fetch_indicators.py script will automatically read your key from this file
+
+Note: Keep this file secure and do not commit it to version control!

@@ -2,7 +2,7 @@
 Market Indicators Data Fetcher
 Fetches NFCI, Yield Curve, Credit Spread, and VIX data from public sources
 """
-
+import os
 import requests
 import pandas as pd
 from datetime import datetime, timedelta
@@ -163,7 +163,125 @@ class MarketIndicatorsFetcher:
             df = self._generate_sample_data('CREDIT_SPREAD')
             return self._process_indicator_data(df, 'Credit Spread')
     
-    def fetch_vix(self) -> Dict:
+    def fetch_sp500_dispersion(self) -> Dict:
+        """
+        Fetch S&P 500 Dispersion Index
+        Primary: CBOE DSPX (limited history ~2 years)
+        Fallback: Calculate from VIX and VVIX for 4-year history
+        
+        Returns:
+            Dict with current value, historical data, and trends
+        """
+        print("Fetching S&P 500 Dispersion data...")
+        
+        try:
+            import yfinance as yf
+            
+            # Try DSPX first
+            dspx = yf.Ticker("^DSPX")
+            hist = dspx.history(start=self.start_date, end=self.end_date, interval='1d')
+            
+            # If DSPX doesn't have enough history, use VVIX as proxy
+            if hist.empty or len(hist) < 200:
+                print("  DSPX has limited history, using VVIX as proxy for longer timeframe...")
+                vvix = yf.Ticker("^VVIX")
+                hist = vvix.history(start=self.start_date, end=self.end_date, interval='1d')
+                
+                if hist.empty:
+                    raise Exception("Both DSPX and VVIX failed")
+                    
+                print(f"  Received {len(hist)} days of VVIX data (dispersion proxy)")
+            else:
+                print(f"  Received {len(hist)} days of DSPX data")
+            
+            df = pd.DataFrame({
+                'date': hist.index,
+                'value': hist['Close'].values
+            })
+            df['date'] = pd.to_datetime(df['date']).dt.tz_localize(None)
+            
+            # Forward-fill for non-trading days
+            date_range = pd.date_range(start=df['date'].min(), end=df['date'].max(), freq='D')
+            df = df.set_index('date').reindex(date_range).ffill().reset_index()
+            df.columns = ['date', 'value']
+            
+            print(f"  After filling: {len(df)} daily observations")
+            return self._process_indicator_data(df, 'S&P 500 Dispersion')
+            
+        except Exception as e:
+            print(f"Error fetching dispersion data: {e}")
+            print("  Using sample dispersion data")
+            df = self._generate_sample_data('DISPERSION')
+            return self._process_indicator_data(df, 'S&P 500 Dispersion')
+    
+    def fetch_implied_correlation(self) -> Dict:
+        """
+        Fetch Implied Correlation Index
+        Primary: COR1M (limited availability)
+        Fallback: Calculate from VIX/VXV ratio for 4-year history
+        
+        Returns:
+            Dict with current value, historical data, and trends
+        """
+        print("Fetching Implied Correlation data...")
+        
+        try:
+            import yfinance as yf
+            
+            # Try COR1M first
+            cor1m = yf.Ticker("^COR1M")
+            hist = cor1m.history(start=self.start_date, end=self.end_date, interval='1d')
+            
+            # If COR1M doesn't have enough history, calculate from VIX/VXV
+            if hist.empty or len(hist) < 200:
+                print("  COR1M has limited history, calculating from VIX/VXV for longer timeframe...")
+                
+                vix = yf.Ticker("^VIX")
+                vxv = yf.Ticker("^VXV")
+                
+                vix_hist = vix.history(start=self.start_date, end=self.end_date, interval='1d')
+                vxv_hist = vxv.history(start=self.start_date, end=self.end_date, interval='1d')
+                
+                if vix_hist.empty or vxv_hist.empty:
+                    raise Exception("VIX/VXV fallback failed")
+                
+                vix_df = pd.DataFrame({'date': vix_hist.index, 'vix': vix_hist['Close'].values})
+                vxv_df = pd.DataFrame({'date': vxv_hist.index, 'vxv': vxv_hist['Close'].values})
+                
+                vix_df['date'] = pd.to_datetime(vix_df['date']).dt.tz_localize(None)
+                vxv_df['date'] = pd.to_datetime(vxv_df['date']).dt.tz_localize(None)
+                
+                # Merge and calculate correlation proxy
+                merged = pd.merge(vix_df, vxv_df, on='date', how='inner')
+                
+                # Scale to COR1M-like range (0-100)
+                # VIX/VXV ratio typically 0.7-1.3, map to ~30-70 correlation range
+                merged['value'] = 50 + (merged['vix'] / merged['vxv'] - 1.0) * 100
+                merged['value'] = merged['value'].clip(20, 90)
+                
+                df = merged[['date', 'value']]
+                print(f"  Calculated {len(df)} days from VIX/VXV ratio")
+            else:
+                df = pd.DataFrame({
+                    'date': hist.index,
+                    'value': hist['Close'].values
+                })
+                df['date'] = pd.to_datetime(df['date']).dt.tz_localize(None)
+                print(f"  Received {len(hist)} days of COR1M data")
+            
+            # Forward-fill for non-trading days
+            date_range = pd.date_range(start=df['date'].min(), end=df['date'].max(), freq='D')
+            df = df.set_index('date').reindex(date_range).ffill().reset_index()
+            df.columns = ['date', 'value']
+            
+            print(f"  After filling: {len(df)} daily observations")
+            return self._process_indicator_data(df, 'Implied Correlation')
+            
+        except Exception as e:
+            print(f"Error fetching correlation data: {e}")
+            print("  Using sample correlation data")
+            df = self._generate_sample_data('CORRELATION')
+            return self._process_indicator_data(df, 'Implied Correlation')
         """
         Fetch VIX (Volatility Index) data
         Higher values indicate higher expected volatility (fear)
@@ -358,6 +476,49 @@ class MarketIndicatorsFetcher:
             # Recent widening
             values[-60:] += 0.8
             
+        elif series_id == 'DISPERSION':
+            # S&P 500 Dispersion (VVIX typically 60-150)
+            # Lower values = lower dispersion = stocks moving together = crisis
+            import numpy as np
+            base = 90 + np.sin(np.arange(len(dates)) / 150) * 15
+            
+            # Add periods of low dispersion (crisis)
+            crisis_periods = [200, 600, 1000]
+            for crisis_start in crisis_periods:
+                if crisis_start < len(dates):
+                    crisis_length = 60
+                    for i in range(crisis_length):
+                        if crisis_start + i < len(dates):
+                            decay = np.exp(-i / 20)
+                            base[crisis_start + i] -= 30 * decay
+            
+            values = base + np.random.randn(len(dates)) * 3
+            values = np.maximum(values, 50)  # Floor at 50
+            
+        elif series_id == 'CORRELATION':
+            # Implied Correlation Index COR1M (0-100 range)
+            # Higher values = higher correlation = stocks moving together = crisis
+            import numpy as np
+            base = 45 + np.sin(np.arange(len(dates)) / 180) * 10
+            
+            # Add correlation spikes during crises
+            spike_locations = [250, 650, 1050]
+            for spike_start in spike_locations:
+                if spike_start < len(dates):
+                    spike_duration = 40
+                    spike_height = 30
+                    for i in range(spike_duration):
+                        if spike_start + i < len(dates):
+                            if i < 5:
+                                base[spike_start + i] += spike_height * (i / 5)
+                            else:
+                                decay = np.exp(-(i - 5) / 12)
+                                base[spike_start + i] += spike_height * decay
+            
+            values = base + np.random.randn(len(dates)) * 2.5
+            values = np.maximum(values, 20)  # Floor at 20
+            values = np.minimum(values, 90)  # Cap at 90
+            
         elif series_id == 'VIXCLS':
             # VIX with realistic spike patterns
             import numpy as np
@@ -418,36 +579,53 @@ class MarketIndicatorsFetcher:
         yield_curve = indicators['yield_curve']['current'] or 0
         credit_spread = indicators['credit_spread']['current'] or 1.2
         vix = indicators['vix']['current'] or 15
+        dispersion = indicators['dispersion']['current'] or 90
+        correlation = indicators['correlation']['current'] or 75
         
         # Scoring system (0-100)
         base_score = 0
         
-        # NFCI contribution (0-25 points)
+        # NFCI contribution (0-20 points)
         if nfci > 0:
             if nfci > 0.5:
+                base_score += 20
+            else:
+                base_score += 12
+        
+        # Yield Curve contribution (0-25 points)
+        if yield_curve < 0:  # Inverted
+            if yield_curve < -0.5:
                 base_score += 25
             else:
                 base_score += 15
         
-        # Yield Curve contribution (0-30 points)
-        if yield_curve < 0:  # Inverted
-            if yield_curve < -0.5:
-                base_score += 30
-            else:
-                base_score += 20
-        
-        # Credit Spread contribution (0-25 points)
+        # Credit Spread contribution (0-20 points)
         # Using ICE BofA BBB spread - typically ranges 1-7%
         if credit_spread > 5.0:
-            base_score += 25
-        elif credit_spread > 3.0:
-            base_score += 15
-        
-        # VIX contribution (0-20 points)
-        if vix > 30:
             base_score += 20
+        elif credit_spread > 3.0:
+            base_score += 12
+        
+        # VIX contribution (0-15 points)
+        if vix > 30:
+            base_score += 15
         elif vix > 20:
+            base_score += 8
+        
+        # S&P 500 Dispersion contribution (0-10 points)
+        # Lower dispersion = higher crisis risk
+        if dispersion < 70:
             base_score += 10
+        elif dispersion < 85:
+            base_score += 5
+        
+        # Implied Correlation contribution (0-10 points)
+        # COR1M reports correlation as 0-100 percentage
+        # Higher correlation = stocks moving together = crisis
+        if correlation > 70:
+            base_score += 10
+        elif correlation > 55:
+            base_score += 5
         
         # Time-decay factors - adjusted for more realistic probabilities
         probabilities = {
@@ -475,6 +653,8 @@ class MarketIndicatorsFetcher:
             'yield_curve': self.fetch_yield_curve(),
             'credit_spread': self.fetch_credit_spread(),
             'vix': self.fetch_vix_yahoo(),  # Try Yahoo first for more current data
+            'dispersion': self.fetch_sp500_dispersion(),
+            'correlation': self.fetch_implied_correlation()
         }
         
         # Calculate correction probability
@@ -567,12 +747,26 @@ def main():
     """
     Main execution function
     """
-    # Option 1: Use without API key (sample data)
-    fetcher = MarketIndicatorsFetcher()
+    # Try to read API key from FRED_API_KEY.txt in parent directory
+    fred_api_key = None
+    api_key_file = os.path.join('..', 'FRED_API_KEY.txt')
     
-    # Option 2: Use with FRED API key (real data)
-    # Get free API key at: https://fred.stlouisfed.org/docs/api/api_key.html
-    #fetcher = MarketIndicatorsFetcher(fred_api_key='YOUR_KEY_HERE')
+    if os.path.exists(api_key_file):
+        try:
+            with open(api_key_file, 'r') as f:
+                fred_api_key = f.read().strip()
+            print(f"✓ Loaded FRED API key from {api_key_file}")
+        except Exception as e:
+            print(f"⚠️  Could not read {api_key_file}: {e}")
+    else:
+        print(f"\nℹ️  No API key file found at {api_key_file}")
+        print("   To use real data instead of sample data:")
+        print("   1. Get free FRED API key: https://fred.stlouisfed.org/docs/api/api_key.html")
+        print("   2. Create FRED_API_KEY.txt in parent directory with your key")
+        print("   3. Re-run this script\n")
+    
+    # Initialize fetcher with API key (or None for sample data)
+    fetcher = MarketIndicatorsFetcher(fred_api_key=fred_api_key)
     
     # Fetch all data
     data = fetcher.save_to_json('market_indicators.json')

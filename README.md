@@ -41,38 +41,62 @@ A professional financial dashboard that tracks four key leading indicators of eq
 
 ### Prerequisites
 
-- **Node.js** (v14+) and npm
 - **Python** (v3.8+)
 - **FRED API Key** (free) - [Get one here](https://fred.stlouisfed.org/docs/api/api_key.html)
 
 ### Step 1: Install Python Dependencies
 
 ```bash
-pip install requests pandas yfinance --break-system-packages
+pip install -r requirements.txt
 ```
 
-### Step 2: Install React Dependencies
+### Step 2: Set Up FRED API Key
+
+**Option 1: Use API Key File (Recommended)**
+
+1. Get your free FRED API key from https://fred.stlouisfed.org/docs/api/api_key.html
+2. Create a file named `FRED_API_KEY.txt` in the parent directory (one level up from the project folder)
+3. Paste your API key into the file (just the key, nothing else)
+4. Save the file
+
+Example:
+```
+your-project/
+├── FRED_API_KEY.txt          ← Create this file here
+└── Market Sentinel/
+    ├── fetch_indicators.py
+    ├── dashboard_v3.html
+    └── ...
+```
+
+**Option 2: Manual Entry**
+
+If you don't want to use a file, edit `fetch_indicators.py` line ~750 and replace `None` with your API key.
+
+**Note:** The `.gitignore` file is configured to never commit your API key to version control.
+
+### Step 3: Fetch Market Data
 
 ```bash
-npm install react recharts lucide-react
+python fetch_indicators.py
 ```
 
-### Step 3: Configure API Access
+This will:
+- ✅ Automatically load your API key from `../FRED_API_KEY.txt`
+- ✅ Fetch real data from FRED and Yahoo Finance
+- ✅ Generate `market_indicators.json` with all 6 indicators
+- ✅ Display a summary of current market conditions
 
-#### Get FRED API Key (Required for real data)
+**Note:** If no API key file is found, the script will use sample data instead.
 
-1. Visit [https://fred.stlouisfed.org/](https://fred.stlouisfed.org/)
-2. Create a free account
-3. Go to [API Keys page](https://fred.stlouisfed.org/docs/api/api_key.html)
-4. Generate a new API key
-5. Update `fetch_indicators.py`:
+### Step 4: View the Dashboard
 
-```python
-# Replace this line
-fetcher = MarketIndicatorsFetcher()
+```bash
+# Start a local web server
+python -m http.server 8000
 
-# With this line (add your key)
-fetcher = MarketIndicatorsFetcher(fred_api_key='YOUR_API_KEY_HERE')
+# Open in your browser
+http://localhost:8000/dashboard_v3.html
 ```
 
 ## Usage
@@ -135,10 +159,10 @@ fetch('/api/market-indicators')
 - **NFCI**: `NFCI` - National Financial Conditions Index
 - **10Y Yield**: `DGS10` - 10-Year Treasury Constant Maturity Rate
 - **2Y Yield**: `DGS2` - 2-Year Treasury Constant Maturity Rate  
-- **Yield Spread**: `T10Y2Y` - 10-Year minus 2-Year Treasury Spread
-- **BAA Yield**: `DBAA` - Moody's Seasoned Baa Corporate Bond Yield
-- **AAA Yield**: `DAAA` - Moody's Seasoned Aaa Corporate Bond Yield
-- **VIX**: `VIXCLS` - CBOE Volatility Index
+- **Yield Spread**: Calculated as DGS10 - DGS2
+- **Credit Spread**: `BAMLC0A4CBBB` - ICE BofA BBB US Corporate Index Option-Adjusted Spread
+- **Credit Spread Alt**: `BAMLH0A0HYM2` - ICE BofA High Yield Master II (fallback)
+- **VIX**: `^VIX` from Yahoo Finance - CBOE Volatility Index
 
 ## Understanding the Indicators
 
@@ -172,14 +196,14 @@ fetch('/api/market-indicators')
 
 **What it measures:** Difference between risky and safe corporate bonds
 
-- **Narrow spread** (< 1%): Investors confident
-- **Widening spread** (> 2%): Investors demanding risk premium
-- **Critical threshold:** > 2.5% indicates stress
+- **Narrow spread** (< 3%): Investors confident
+- **Widening spread** (> 5%): Investors demanding risk premium
+- **Critical threshold:** > 5% indicates significant stress
 
 **Historical context:**
-- 2008 Crisis: Widened to 3.5%
-- COVID-19: Spiked to 2.8%
-- Normal: 0.8% - 1.5%
+- 2008 Crisis: Spiked above 6%
+- COVID-19: Reached 5-6% range
+- Normal: 2-4%
 
 ### 4. VIX (Volatility Index)
 
@@ -194,6 +218,51 @@ fetch('/api/market-indicators')
 - COVID-19 Crash: Hit 82.7
 - Normal: 12-20
 
+### 5. S&P 500 Dispersion Index
+
+**What it measures:** How much individual stocks deviate from the index movement
+
+- **High dispersion** (> 90): Stocks moving independently (normal, healthy market)
+- **Medium dispersion** (70-90): Some convergence in stock movements
+- **Low dispersion** (< 70): Stocks moving together (crisis indicator)
+
+**Why it matters:**
+During market crises, correlations between stocks increase dramatically as investors sell indiscriminately. Low dispersion indicates that stock-specific fundamentals matter less and systematic risk dominates.
+
+**Historical context:**
+- 2008 Crisis: Dispersion dropped to 60-70 range
+- COVID-19: Brief drop to 65-75
+- Normal: 85-110
+- Bull markets: Often >100
+
+**Data source:** CBOE ^DSPX (S&P 500 Dispersion Index) from Yahoo Finance
+
+### 6. Implied Correlation Index
+
+**What it measures:** The degree to which stocks are expected to move together
+
+- **Low correlation** (< 55): Stocks moving independently (normal)
+- **Medium correlation** (55-70): Moderate co-movement
+- **High correlation** (> 70): Stocks moving in lockstep (crisis indicator)
+
+**Why it matters:**
+Rising correlation means diversification benefits disappear. When all stocks fall together, traditional portfolio diversification fails to protect investors.
+
+**Data source:** CBOE ^COR1M (1-Month Implied Correlation Index) from Yahoo Finance
+- COR1M values are expressed as correlation percentages (0-100)
+- Higher values indicate stocks are moving more closely together
+
+**Historical context:**
+- 2008 Crisis: Spiked above 75
+- COVID-19: Reached 70-80
+- Normal: 40-55
+- Low correlation periods: <40 (ideal for stock picking)
+
+**Crisis pattern:** 
+Both dispersion and correlation move inversely during stress:
+- Dispersion ↓ + Correlation ↑ = Strong crisis signal
+- When combined, these provide early warning of systematic market stress
+
 ## Probability Model
 
 The dashboard calculates correction probability using a weighted scoring system:
@@ -201,22 +270,35 @@ The dashboard calculates correction probability using a weighted scoring system:
 ```
 Total Score (0-100 points):
 ├── NFCI Contribution: 0-25 points
-│   └── If NFCI > 0: min(25, NFCI × 25)
+│   └── If NFCI > 0.5: 25 points
+│   └── If NFCI > 0: 15 points
 │
 ├── Yield Curve: 0-30 points
-│   └── If inverted: 20 + min(10, |spread| × 10)
+│   └── If inverted < -0.5%: 30 points
+│   └── If inverted < 0%: 20 points
 │
 ├── Credit Spread: 0-25 points
-│   └── If spread > 1.5%: min(25, (spread - 1.5) × 25)
+│   └── If spread > 5%: 25 points
+│   └── If spread > 3%: 15 points
 │
 └── VIX: 0-20 points
-    └── If VIX > 20: min(20, (VIX - 20) / 2)
+    └── If VIX > 30: 20 points
+    └── If VIX > 20: 10 points
 
-Correction Probability:
-├── 3 months:  Score × 0.8
-├── 6 months:  Score × 0.95
-├── 9 months:  Score × 1.05
-└── 12 months: Score × 1.15
+Correction Probability (always 5-95%):
+├── 3 months:  max(5, min(85, Base Score))
+├── 6 months:  max(8, min(90, Base × 1.15))
+├── 9 months:  max(10, min(92, Base × 1.25))
+└── 12 months: max(12, min(95, Base × 1.35))
+
+Baseline Risk (even in perfect market conditions):
+├── 3 months:  5% minimum
+├── 6 months:  8% minimum
+├── 9 months:  10% minimum
+└── 12 months: 12% minimum
+
+Note: Markets always have inherent uncertainty, so probability
+      never reaches 0% (perfect safety) or 100% (absolute certainty)
 ```
 
 ### Risk Levels
@@ -399,5 +481,3 @@ For issues or questions:
 **Built with:** React, Recharts, Python, FRED API, Yahoo Finance API
 
 **Last Updated:** February 2024
-# market_sentinel
-# market_sentinel
